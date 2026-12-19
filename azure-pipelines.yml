@@ -37,3 +37,11 @@ steps:
     PathtoPublish: '$(Build.ArtifactStagingDirectory)'
     ArtifactName: 'drop'
     publishLocation: 'Container'
+
+- task: AzureRmWebAppDeployment@5
+  inputs:
+    ConnectionType: 'AzureRM'
+    azureSubscription: 'Azure subscription 1 (4c63bdd1-f082-4c90-bcf3-13aef7dd5311)'
+    appType: 'webApp'
+    WebAppName: 'olddadapp-prod'
+    packageForLinux: '$(Build.ArtifactStagingDirectory)/**/*.zip'
