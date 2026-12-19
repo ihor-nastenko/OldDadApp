@@ -14,34 +14,61 @@ variables:
   buildPlatform: 'Any CPU'
   buildConfiguration: 'Release'
 
-steps:
-- task: NuGetToolInstaller@1
+stages:
+- stage: BuildIt
+  jobs:
+  - job: BuildTheCode
+    steps:
+    - task: NuGetToolInstaller@1
 
-- task: NuGetCommand@2
-  inputs:
-    restoreSolution: '$(solution)'
+    - task: NuGetCommand@2
+      inputs:
+        restoreSolution: '$(solution)'
 
-- task: replacetokens@7
-  inputs:
-    sources: '**/*.cshtml'
+    - task: replacetokens@7
+      inputs:
+        sources: '**/*.cshtml'
 
-- task: VSBuild@1
-  inputs:
-    solution: '$(solution)'
-    msbuildArgs: '/p:DeployOnBuild=true /p:WebPublishMethod=Package /p:PackageAsSingleFile=true /p:SkipInvalidConfigurations=true /p:PackageLocation="$(build.artifactStagingDirectory)"'
-    platform: '$(buildPlatform)'
-    configuration: '$(buildConfiguration)'
+    - task: VSBuild@1
+      inputs:
+        solution: '$(solution)'
+        msbuildArgs: '/p:DeployOnBuild=true /p:WebPublishMethod=Package /p:PackageAsSingleFile=true /p:SkipInvalidConfigurations=true /p:PackageLocation="$(build.artifactStagingDirectory)"'
+        platform: '$(buildPlatform)'
+        configuration: '$(buildConfiguration)'
+    - task: PublishBuildArtifacts@1
+      inputs:
+        PathtoPublish: '$(Build.ArtifactStagingDirectory)'
+        ArtifactName: 'drop'
+        publishLocation: 'Container'
 
-- task: PublishBuildArtifacts@1
-  inputs:
-    PathtoPublish: '$(Build.ArtifactStagingDirectory)'
-    ArtifactName: 'drop'
-    publishLocation: 'Container'
 
-- task: AzureRmWebAppDeployment@5
-  inputs:
-    ConnectionType: 'AzureRM'
-    azureSubscription: 'Azure subscription 1 (4c63bdd1-f082-4c90-bcf3-13aef7dd5311)'
-    appType: 'webApp'
-    WebAppName: 'olddadapp-prod'
-    packageForLinux: '$(Build.ArtifactStagingDirectory)/**/*.zip'
+- stage: TestDeployment
+  jobs:
+  - job: PublishTheCode
+    steps:
+    - task: DownloadBuildArtifacts@1
+      inputs:
+        buildType: 'current'
+        downloadType: 'single'
+        artifactName: 'drop'
+        downloadPath: '$(System.ArtifactsDirectory)'
+    - task: AzureResourceManagerTemplateDeployment@3
+      inputs:
+        deploymentScope: 'Resource Group'
+        azureResourceManagerConnection: 'Azure subscription 1 (4c63bdd1-f082-4c90-bcf3-13aef7dd5311)'
+        subscriptionId: '4c63bdd1-f082-4c90-bcf3-13aef7dd5311'
+        action: 'Create Or Update Resource Group'
+        resourceGroupName: 'rg-olddadapp-prod'
+        location: 'West US 3'
+        templateLocation: 'Linked artifact'
+        csmFile: '$(System.ArtifactsDirectory)/**/WebAppWithSlots-Windows.json'
+        csmParametersFile: '$(System.ArtifactsDirectory)/**/azuredeploy.parameters.json'
+        overrideParameters: '-appName bnkYAML'
+        deploymentMode: 'Incremental'
+    - task: AzureRmWebAppDeployment@5
+      inputs:
+        ConnectionType: 'AzureRM'
+        azureSubscription: 'Azure subscription 1 (4c63bdd1-f082-4c90-bcf3-13aef7dd5311)'
+        appType: 'webApp'
+        WebAppName: 'olddadapp-prod'
+        packageForLinux: '$(System.ArtifactsDirectory)/**/*.zip'
